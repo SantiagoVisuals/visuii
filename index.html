@@ -4,79 +4,79 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>VISU — Photography Explorer</title>
-  <meta name="description" content="Explora fotografías de alta calidad con la API de Unsplash. Busca, descubre y descarga imágenes.">
-  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+  <meta name="description" content="Explora, busca, filtra y guarda fotografías de alta calidad con Unsplash.">
+  <!-- Vue 3 + Pinia via CDN -->
+ <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/vue-demi@0.14.7/lib/index.iife.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pinia@2/dist/pinia.iife.prod.js"></script>
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
 <div id="app">
 
-  <!-- ══════════════════════════════════════════════════════
-       COMPONENTE: Header fijo con buscador
-       ══════════════════════════════════════════════════════ -->
+  <!-- ══════════ HEADER ══════════ -->
   <app-header
     :total-photos="totalResults"
     :search-query="searchQuery"
+    :favorites-count="favStore.count"
     @search="handleSearch"
     @home="goHome"
+    @toggle-favorites="favPanelOpen = !favPanelOpen"
   ></app-header>
 
-  <!-- ══════════════════════════════════════════════════════
-       ALERTA: API no configurada
-       ══════════════════════════════════════════════════════ -->
+  <!-- ══════════ ALERTA API ══════════ -->
   <div class="state-message" v-if="!apiReady">
     <div class="state-icon">🔑</div>
     <div class="state-title">API Key requerida</div>
     <div class="state-sub">
-      Abre el archivo <strong>js/api.js</strong> y reemplaza
-      <code>TU_ACCESS_KEY_AQUI</code> con tu clave de
-      <a href="https://unsplash.com/developers" target="_blank" style="color: var(--accent);">Unsplash Developers</a>.
+      Abre <strong>js/api.js</strong> y reemplaza <code>TU_ACCESS_KEY_AQUI</code>
+      con tu clave de <a href="https://unsplash.com/developers" target="_blank" style="color:var(--accent)">Unsplash Developers</a>.
     </div>
   </div>
 
-  <!-- ══════════════════════════════════════════════════════
-       HERO — Título y buscador principal
-       ══════════════════════════════════════════════════════ -->
+  <!-- ══════════ HERO ══════════ -->
   <section class="hero" v-if="apiReady && !searchQuery && !activeCategory">
-    <p class="hero-eyebrow">Powered by Unsplash API</p>
-    <h1 class="hero-title">
-      Descubre fotografía<br><em>extraordinaria</em>
-    </h1>
+    <p class="hero-eyebrow">Powered by Unsplash API + Pinia</p>
+    <h1 class="hero-title">Descubre fotografía<br><em>extraordinaria</em></h1>
     <p class="hero-desc">
-      Explora miles de imágenes de alta calidad de fotógrafos de todo el mundo. Busca, descubre y descarga.
+      Explora, filtra por color y orientación, ordena y guarda tus favoritas. Todo persiste en tu navegador.
     </p>
     <div class="hero-search">
       <span class="hero-search-icon">⌕</span>
-      <input
-        type="text"
-        v-model="searchQuery"
-        placeholder="Buscar fotografías, estilos, lugares…"
-        @keydown.enter="heroSearch(searchQuery)"
-      />
+      <input type="text" v-model="searchQuery"
+             placeholder="Buscar fotografías, estilos, lugares…"
+             @keydown.enter="heroSearch(searchQuery)" />
       <button class="hero-search-btn" @click="heroSearch(searchQuery)">Buscar</button>
     </div>
   </section>
 
-  <!-- ══════════════════════════════════════════════════════
-       CATEGORÍAS — Chips de filtros temáticos
-       ══════════════════════════════════════════════════════ -->
+  <!-- ══════════ CATEGORÍAS ══════════ -->
   <div class="categories" v-if="apiReady">
-    <button
-      v-for="cat in categoriesList"
-      :key="cat.value"
-      class="cat-chip"
-      :class="{ active: activeCategory === cat.value }"
-      @click="selectCategory(cat.value)"
-    >
+    <button v-for="cat in categoriesList" :key="cat.value"
+            class="cat-chip" :class="{ active: activeCategory === cat.value }"
+            @click="selectCategory(cat.value)">
       {{ cat.icon }} {{ cat.label }}
     </button>
   </div>
 
-  <!-- ══════════════════════════════════════════════════════
-       SECCIÓN DE FOTOS
-       ══════════════════════════════════════════════════════ -->
-  <template v-if="apiReady">
+  <!-- ══════════ FILTROS AVANZADOS ══════════ -->
+  <filter-bar v-if="apiReady"
+    :sort-options="sortOptionList"
+    :orientations="orientationList"
+    :colors="colorList"
+    :current-sort="prefStore.sortBy"
+    :current-orient="prefStore.orientation"
+    :current-color="prefStore.color"
+    :active-count="prefStore.activeFiltersCount"
+    :visible="filtersOpen"
+    @update:sort="setSort"
+    @update:orientation="setOrientation"
+    @update:color="setColor"
+    @reset="resetFilters"
+    @toggle="toggleFilters"
+  ></filter-bar>
 
+  <template v-if="apiReady">
     <!-- Encabezado de sección -->
     <div class="section-header" v-if="photos.length > 0 || searchQuery">
       <h2 class="section-title">{{ sectionTitle }}</h2>
@@ -85,87 +85,95 @@
       </span>
     </div>
 
-    <!-- Estado de carga inicial -->
+    <!-- Loading -->
     <div class="loading-wrap" v-if="loading && photos.length === 0">
       <div class="spinner"></div>
       <div class="loading-text">Cargando fotografías…</div>
     </div>
 
-    <!-- Grid de fotos con componente photo-card -->
+    <!-- Grid de fotos -->
     <div class="photo-grid" v-if="photos.length > 0">
       <photo-card
-        v-for="photo in photos"
-        :key="photo.id"
+        v-for="photo in photos" :key="photo.id"
         :photo="photo"
+        :is-favorite="favStore.isFavorite(photo.id)"
         @select="openModal"
+        @toggle-fav="toggleFavorite"
       ></photo-card>
 
-      <!-- Skeletons de carga al final -->
       <template v-if="loadingMore">
         <div class="photo-skeleton" v-for="n in 4" :key="'sk-'+n"
-             :style="{ height: (180 + Math.random() * 140) + 'px' }">
-        </div>
+             :style="{ height: (180 + Math.random()*140) + 'px' }"></div>
       </template>
     </div>
 
-    <!-- Estado vacío (sin resultados) -->
+    <!-- Sin resultados -->
     <div class="state-message" v-if="!loading && photos.length === 0 && searchQuery">
       <div class="state-icon">📷</div>
       <div class="state-title">Sin resultados</div>
       <div class="state-sub">
-        No se encontraron fotos para "{{ searchQuery }}". Intenta con otro término.
+        No se encontraron fotos para "{{ searchQuery }}"
+        <span v-if="prefStore.hasActiveFilters"> con los filtros activos</span>.
+        Intenta con otro término
+        <span v-if="prefStore.hasActiveFilters">
+          o <a href="#" @click.prevent="resetFilters" style="color:var(--accent)">limpia los filtros</a>
+        </span>.
       </div>
     </div>
 
-    <!-- Estado de error -->
+    <!-- Error -->
     <div class="state-message" v-if="error">
       <div class="state-icon">⚠️</div>
       <div class="state-title">Error de conexión</div>
       <div class="state-sub">{{ error }}</div>
     </div>
 
-    <!-- Botón cargar más -->
+    <!-- Cargar más -->
     <div class="load-more-wrap" v-if="photos.length > 0 && hasMore">
-      <button
-        class="load-more-btn"
-        :disabled="loadingMore"
-        @click="loadMore"
-      >
+      <button class="load-more-btn" :disabled="loadingMore" @click="loadMore">
         {{ loadingMore ? 'Cargando…' : 'Cargar más fotos' }}
       </button>
     </div>
-
   </template>
 
-  <!-- ══════════════════════════════════════════════════════
-       COMPONENTE: Modal de detalle de foto
-       ══════════════════════════════════════════════════════ -->
+  <!-- ══════════ MODAL ══════════ -->
   <photo-modal
-    :photo="selectedPhoto"
-    :open="modalOpen"
-    @close="closeModal"
-    @download="handleDownload"
+    :photo="selectedPhoto" :open="modalOpen"
+    :is-favorite="isModalFav"
+    @close="closeModal" @download="handleDownload"
+    @toggle-fav="toggleFavorite"
   ></photo-modal>
 
-  <!-- ══════════════════════════════════════════════════════
-       FOOTER
-       ══════════════════════════════════════════════════════ -->
+  <!-- ══════════ PANEL FAVORITOS ══════════ -->
+  <favorites-panel
+    :open="favPanelOpen"
+    :favorites="favStore.items"
+    :total-likes="favStore.totalLikes"
+    @close="favPanelOpen = false"
+    @select="openModal"
+    @remove="removeFavorite"
+    @clear="clearFavorites"
+  ></favorites-panel>
+
+  <!-- ══════════ TOAST ══════════ -->
+  <toast-notification
+    :message="toastMsg" :visible="toastVisible" :type="toastType"
+  ></toast-notification>
+
+  <!-- ══════════ FOOTER ══════════ -->
   <footer class="app-footer">
     <div>
       <div class="footer-brand">VIS<span>U</span></div>
       <p class="footer-text">
-        Imágenes proporcionadas por
-        <a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a>
+        Imágenes por <a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a>
+        · Estado global con <a href="https://pinia.vuejs.org" target="_blank" rel="noopener">Pinia</a>
       </p>
     </div>
-    <div class="footer-copy">
-      © 2026 VISU — Proyecto académico · Vue.js 3 + Unsplash API
-    </div>
+    <div class="footer-copy">© 2026 VISU — Vue.js 3 + Pinia + Unsplash API</div>
   </footer>
 
 </div>
 
-<!-- App principal como módulo ES6 -->
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

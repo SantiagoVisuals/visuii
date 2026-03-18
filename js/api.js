@@ -1,26 +1,22 @@
 // ═══════════════════════════════════════════════════════════
 //  api.js — Módulo de conexión con la API de Unsplash
-//  Documentación: https://unsplash.com/documentation
+//  Soporta filtros de orientación, color y ordenamiento
 // ═══════════════════════════════════════════════════════════
 
-
-const ACCESS_KEY = '_Ps4vii-Nf2gAnqm4Ks2xw--58ymlCP9zwlm5N5H-6o'
+const ACCESS_KEY = 'EdOdHPxm51Pp1mrURSns62gXY8Grvgv4cMvoclWb01U'
 
 const BASE_URL = 'https://api.unsplash.com'
-
-const headers = {
-  'Authorization': `Client-ID ${ACCESS_KEY}`
-}
+const headers  = { 'Authorization': `Client-ID ${ACCESS_KEY}` }
 
 /**
- * Obtiene fotos curadas/editoriales (página de inicio)
- * @param {number} page - Número de página
- * @param {number} perPage - Fotos por página
- * @returns {Promise<Array>} Lista de fotos
+ * Obtiene fotos populares/editoriales
+ * @param {number} page
+ * @param {number} perPage
+ * @param {string} orderBy - latest | oldest | popular
  */
-export async function getPhotos(page = 1, perPage = 20) {
+export async function getPhotos(page = 1, perPage = 20, orderBy = 'popular') {
   const res = await fetch(
-    `${BASE_URL}/photos?page=${page}&per_page=${perPage}&order_by=popular`,
+    `${BASE_URL}/photos?page=${page}&per_page=${perPage}&order_by=${orderBy}`,
     { headers }
   )
   if (!res.ok) throw new Error(`Error ${res.status}: ${res.statusText}`)
@@ -28,50 +24,48 @@ export async function getPhotos(page = 1, perPage = 20) {
 }
 
 /**
- * Busca fotos por palabra clave
- * @param {string} query - Término de búsqueda
- * @param {number} page - Número de página
- * @param {number} perPage - Fotos por página
- * @returns {Promise<Object>} { results, total, total_pages }
+ * Busca fotos con filtros avanzados
+ * @param {string} query
+ * @param {Object} options - { page, perPage, orderBy, orientation, color }
  */
-export async function searchPhotos(query, page = 1, perPage = 20) {
-  const res = await fetch(
-    `${BASE_URL}/search/photos?query=${encodeURIComponent(query)}&page=${page}&per_page=${perPage}`,
-    { headers }
-  )
+export async function searchPhotos(query, options = {}) {
+  const {
+    page = 1,
+    perPage = 20,
+    orderBy = 'relevant',
+    orientation = '',
+    color = ''
+  } = options
+
+  let url = `${BASE_URL}/search/photos?query=${encodeURIComponent(query)}&page=${page}&per_page=${perPage}&order_by=${orderBy}`
+
+  if (orientation) url += `&orientation=${orientation}`
+  if (color) url += `&color=${color}`
+
+  const res = await fetch(url, { headers })
   if (!res.ok) throw new Error(`Error ${res.status}: ${res.statusText}`)
   return res.json()
 }
 
 /**
- * Obtiene los detalles completos de una foto
- * @param {string} id - ID de la foto
- * @returns {Promise<Object>} Datos completos de la foto
+ * Obtiene detalles completos de una foto
  */
 export async function getPhoto(id) {
-  const res = await fetch(
-    `${BASE_URL}/photos/${id}`,
-    { headers }
-  )
+  const res = await fetch(`${BASE_URL}/photos/${id}`, { headers })
   if (!res.ok) throw new Error(`Error ${res.status}: ${res.statusText}`)
   return res.json()
 }
 
 /**
- * Registra una descarga (requerido por Unsplash)
- * @param {string} downloadUrl - URL de tracking de descarga
+ * Registra descarga (requerido por Unsplash)
  */
 export async function trackDownload(downloadUrl) {
-  try {
-    await fetch(downloadUrl, { headers })
-  } catch (e) {
-    console.warn('No se pudo registrar la descarga:', e)
-  }
+  try { await fetch(downloadUrl, { headers }) }
+  catch (e) { console.warn('No se pudo registrar descarga:', e) }
 }
 
 /**
  * Verifica si la API key está configurada
- * @returns {boolean}
  */
 export function isConfigured() {
   return ACCESS_KEY !== 'TU_ACCESS_KEY_AQUI' && ACCESS_KEY.length > 10
